@@ -1,0 +1,261 @@
+```html
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Học Tiếng Nga - Flashcard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: #f8fafc; }
+        .perspective-1000 { perspective: 1000px; }
+        .preserve-3d { transform-style: preserve-3d; }
+        .backface-hidden { backface-visibility: hidden; }
+        .rotate-y-180 { transform: rotateY(180deg); }
+        .transition-transform { transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1); }
+        .spinner { border: 3px solid rgba(0, 0, 0, 0.1); border-radius: 50%; border-top: 3px solid #3b82f6; width: 24px; height: 24px; -webkit-animation: spin 1s linear infinite; animation: spin 1s linear infinite; }
+        @-webkit-keyframes spin { 0% { -webkit-transform: rotate(0deg); } 100% { -webkit-transform: rotate(360deg); } }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body class="text-slate-800">
+
+<div id="app" class="min-h-screen flex flex-col max-w-3xl mx-auto p-4 relative">
+    
+    <div v-if="!apiKey" class="absolute inset-0 bg-white/95 backdrop-blur z-50 flex flex-col items-center justify-center p-6 text-center rounded-2xl">
+        <i class="fa-solid fa-key text-5xl text-blue-500 mb-4"></i>
+        <h2 class="text-2xl font-bold mb-2">Cài đặt API Key AI</h2>
+        <p class="text-slate-500 mb-6 max-w-md">Để ứng dụng tự động tạo Hình Ảnh và Giọng Đọc Bản Xứ, bạn cần cung cấp một khóa API miễn phí từ Google Gemini.</p>
+        <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 mb-6 text-left text-sm text-slate-600 max-w-md w-full">
+            <p class="font-bold mb-1">Cách lấy API Key (Miễn phí):</p>
+            <ol class="list-decimal pl-5 space-y-1">
+                <li>Truy cập <a href="https://aistudio.google.com/app/apikey" target="_blank" class="text-blue-600 font-bold hover:underline">Google AI Studio</a>.</li>
+                <li>Đăng nhập bằng tài khoản Google.</li>
+                <li>Bấm <strong>Create API Key</strong>.</li>
+                <li>Copy dãy ký tự đó và dán vào ô bên dưới.</li>
+            </ol>
+        </div>
+        <input v-model="tempApiKey" type="password" placeholder="Dán API Key (AIzaSy...)" class="w-full max-w-md px-4 py-3 bg-white border border-slate-300 rounded-xl outline-none focus:border-blue-500 mb-3 text-center font-mono">
+        <button @click="saveApiKey" class="bg-blue-600 hover:bg-blue-700 text-white px-8 py-3 rounded-xl font-bold transition-colors w-full max-w-md">Lưu Key & Bắt đầu</button>
+    </div>
+
+    <template v-if="view === 'home' && apiKey">
+        <div class="text-center py-8">
+            <h1 class="text-3xl font-bold mb-2">🇷🇺 Thư Viện Thẻ Nhớ</h1>
+            <p class="text-slate-500">Dữ liệu lưu an toàn trên máy của bạn</p>
+        </div>
+        <form @submit.prevent="createDeck" class="flex gap-2 mb-8 bg-white p-2 rounded-2xl shadow-sm border border-slate-200">
+            <input v-model="newDeckName" type="text" placeholder="Tên bộ từ mới (VD: Gia đình)..." required class="flex-1 px-4 py-2 outline-none">
+            <button type="submit" class="bg-blue-600 text-white px-6 py-2 rounded-xl font-medium">Tạo mới</button>
+        </form>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div v-if="decks.length === 0" class="col-span-full py-12 text-center text-slate-500 border-2 border-dashed border-slate-200 rounded-2xl">Bạn chưa có bộ thẻ nào. Hãy tạo một bộ để bắt đầu!</div>
+            <div v-for="deck in decks" :key="deck.id" @click="openDeck(deck.id)" class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 cursor-pointer hover:shadow-md transition-all relative group">
+                <button @click.stop="deleteDeck(deck.id)" class="absolute top-3 right-3 text-slate-300 hover:text-red-500 p-2"><i class="fa-solid fa-trash"></i></button>
+                <div class="flex items-center gap-4 mb-4">
+                    <div class="w-12 h-12 bg-blue-50 text-blue-600 rounded-xl flex items-center justify-center text-xl"><i class="fa-solid fa-folder"></i></div>
+                    <div><h3 class="font-bold text-lg">{{ deck.name }}</h3><p class="text-sm text-slate-500">{{ getDeckCards(deck.id).length }} thẻ</p></div>
+                </div>
+                <button v-if="getDeckCards(deck.id).length > 0" @click.stop="startStudy(deck.id)" class="w-full py-2 bg-blue-50 text-blue-600 rounded-lg text-sm font-medium flex items-center justify-center gap-2"><i class="fa-solid fa-play"></i> Bắt đầu học</button>
+                <div v-else class="w-full py-2 bg-slate-50 rounded-lg text-sm font-medium text-slate-400 text-center border border-dashed border-slate-200">Chưa có từ nào</div>
+            </div>
+        </div>
+        <div class="mt-auto pt-8 text-center"><button @click="clearApiKey" class="text-xs text-slate-400 hover:text-slate-600 underline">Đổi API Key khác</button></div>
+    </template>
+
+    <template v-if="view === 'deckDetail'">
+        <button @click="view = 'home'" class="flex items-center gap-2 text-slate-500 hover:text-slate-800 mb-6 self-start"><i class="fa-solid fa-arrow-left"></i> Quay lại</button>
+        <div class="flex justify-between items-end mb-8">
+            <div><h1 class="text-3xl font-bold">{{ activeDeck?.name }}</h1><p class="text-slate-500 mt-1">{{ activeCards.length }} thẻ vựng</p></div>
+            <button v-if="activeCards.length > 0" @click="startStudy(activeDeck.id)" class="bg-blue-600 text-white px-6 py-3 rounded-full font-bold shadow-lg flex gap-2 items-center"><i class="fa-solid fa-play"></i> Học Bộ Này</button>
+        </div>
+        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 mb-8 relative overflow-hidden">
+            <div v-if="isProcessing" class="absolute inset-0 bg-white/90 z-10 flex flex-col items-center justify-center">
+                <div class="spinner mb-3"></div>
+                <p class="text-blue-600 font-bold">Đang xử lý: {{ progress.current }} / {{ progress.total }}</p>
+                <p class="text-sm text-slate-500">Đang tạo AI cho: "{{ progress.word }}"</p>
+                <div class="w-48 h-1.5 bg-slate-200 rounded-full mt-3 overflow-hidden">
+                    <div class="h-full bg-blue-500 transition-all" :style="{ width: (progress.current / progress.total * 100) + '%' }"></div>
+                </div>
+            </div>
+            <h3 class="font-semibold mb-2">Nhập từ vựng hàng loạt</h3>
+            <p class="text-xs text-slate-500 mb-3">Mỗi từ một dòng. Định dạng: Tiếng Nga - Tiếng Việt</p>
+            <textarea v-model="bulkInput" rows="4" placeholder="собака - con chó&#10;кошка - con mèo" class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl outline-none mb-3 resize-y"></textarea>
+            <button @click="handleBulkAdd" :disabled="!bulkInput.trim() || isProcessing" class="w-full bg-slate-800 text-white py-3 rounded-xl font-medium disabled:opacity-50">Thêm tất cả (AI Tự Động)</button>
+        </div>
+        <div class="space-y-3">
+            <div v-for="card in activeCards" :key="card.id" class="flex items-center gap-4 bg-white p-3 rounded-xl border border-slate-100">
+                <div class="w-16 h-16 bg-slate-100 rounded-lg overflow-hidden shrink-0 flex items-center justify-center">
+                    <img v-if="card.imageUrl" :src="card.imageUrl" class="w-full h-full object-cover">
+                    <span v-else class="text-xs text-slate-400">Không ảnh</span>
+                </div>
+                <div class="flex-1">
+                    <p class="font-bold text-lg" style="font-family: 'Times New Roman', Times, serif;">{{ card.stressedWord }}</p>
+                    <p class="text-slate-500">{{ card.meaning }}</p>
+                </div>
+                <button @click="playAudio(card)" class="w-10 h-10 rounded-full bg-blue-50 text-blue-500 flex items-center justify-center hover:bg-blue-100"><i class="fa-solid fa-volume-high"></i></button>
+                <button @click="deleteCard(card.id)" class="w-10 h-10 rounded-full text-slate-300 hover:text-red-500 hover:bg-red-50 flex items-center justify-center"><i class="fa-solid fa-trash"></i></button>
+            </div>
+            <p v-if="activeCards.length === 0" class="text-center text-slate-500 py-8">Chưa có thẻ nào.</p>
+        </div>
+    </template>
+
+    <template v-if="view === 'study'">
+        <div v-if="studyQueue.length === 0" class="flex-1 flex flex-col items-center justify-center text-center">
+            <div class="w-20 h-20 bg-green-100 text-green-500 rounded-full flex items-center justify-center text-4xl mb-4"><i class="fa-solid fa-check"></i></div>
+            <h2 class="text-2xl font-bold mb-2">Tuyệt vời!</h2>
+            <p class="text-slate-500 mb-6">Bạn đã học xong phiên này.</p>
+            <button @click="view = 'deckDetail'" class="bg-blue-600 text-white px-8 py-3 rounded-full font-medium">Quay lại</button>
+        </div>
+        <div v-else class="flex-1 flex flex-col w-full">
+            <div class="flex justify-between items-center mb-4">
+                <button @click="view = 'deckDetail'" class="text-slate-500 text-xl"><i class="fa-solid fa-xmark"></i></button>
+                <div class="text-sm font-medium"><span class="text-green-600">{{ learnedCount }}</span> / <span class="text-slate-500">{{ studyQueue.length }}</span></div>
+            </div>
+            <div class="w-full h-2 bg-slate-200 rounded-full mb-8 overflow-hidden"><div class="h-full bg-blue-500 transition-all" :style="{ width: (learnedCount / (learnedCount + studyQueue.length) * 100) + '%' }"></div></div>
+            <div class="w-full max-w-sm mx-auto aspect-[3/4] perspective-1000 cursor-pointer" @click="isFlipped = !isFlipped">
+                <div class="relative w-full h-full transition-transform preserve-3d" :class="{ 'rotate-y-180': isFlipped }">
+                    <div class="absolute inset-0 bg-white rounded-3xl shadow-xl border border-slate-200 backface-hidden flex flex-col overflow-hidden">
+                        <div class="h-3/5 w-full bg-slate-100 relative shrink-0 flex items-center justify-center">
+                            <img v-if="currentStudyCard.imageUrl" :src="currentStudyCard.imageUrl" class="w-full h-full object-cover">
+                            <span v-else class="text-slate-400">Không có ảnh</span>
+                            <div class="absolute bottom-0 left-0 right-0 h-20 bg-gradient-to-t from-white to-transparent"></div>
+                        </div>
+                        <div class="flex-1 flex items-center justify-center p-6 text-center"><h2 class="text-3xl font-bold text-emerald-600">{{ currentStudyCard.meaning }}</h2></div>
+                        <div class="absolute top-4 right-4 bg-black/30 text-white text-xs px-3 py-1 rounded-full"><i class="fa-solid fa-rotate"></i> Lật</div>
+                    </div>
+                    <div class="absolute inset-0 bg-white rounded-3xl shadow-xl border border-slate-200 backface-hidden rotate-y-180 flex flex-col items-center justify-center p-6 text-center">
+                        <button @click.stop="playAudio(currentStudyCard)" class="w-16 h-16 rounded-full bg-blue-50 text-blue-500 flex items-center justify-center text-2xl mb-6 shadow-inner"><i class="fa-solid fa-volume-high"></i></button>
+                        <h2 class="text-5xl font-bold mb-4" style="font-family: 'Times New Roman', Times, serif;">{{ currentStudyCard.stressedWord }}</h2>
+                        <div class="w-12 h-1 bg-slate-200 rounded-full mb-4"></div>
+                        <p class="text-xl text-slate-500">{{ currentStudyCard.meaning }}</p>
+                    </div>
+                </div>
+            </div>
+            <div class="flex justify-center gap-12 mt-12 transition-opacity" :class="isFlipped ? 'opacity-100' : 'opacity-0 pointer-events-none'">
+                <button @click="studyAction('forget')" class="flex flex-col items-center gap-2">
+                    <div class="w-16 h-16 rounded-full bg-white text-red-500 shadow-lg border-2 border-slate-100 flex items-center justify-center text-2xl"><i class="fa-solid fa-xmark"></i></div><span class="text-sm font-medium text-slate-500">Quên</span>
+                </button>
+                <button @click="studyAction('remember')" class="flex flex-col items-center gap-2">
+                    <div class="w-16 h-16 rounded-full bg-white text-green-500 shadow-lg border-2 border-slate-100 flex items-center justify-center text-2xl"><i class="fa-solid fa-check"></i></div><span class="text-sm font-medium text-slate-500">Nhớ</span>
+                </button>
+            </div>
+        </div>
+    </template>
+</div>
+
+<script>
+    const { createApp } = Vue;
+    createApp({
+        data() {
+            return {
+                apiKey: localStorage.getItem('gemini_api_key') || '', tempApiKey: '',
+                view: 'home', decks: JSON.parse(localStorage.getItem('decks')) || [], cards: JSON.parse(localStorage.getItem('cards')) || [],
+                newDeckName: '', activeDeckId: null, bulkInput: '',
+                isProcessing: false, progress: { current: 0, total: 0, word: '' },
+                studyQueue: [], learnedCount: 0, isFlipped: false, audioCache: {}
+            };
+        },
+        computed: {
+            activeDeck() { return this.decks.find(d => d.id === this.activeDeckId); },
+            activeCards() { return this.cards.filter(c => c.deckId === this.activeDeckId).reverse(); },
+            currentStudyCard() { return this.studyQueue[0] || {}; }
+        },
+        watch: {
+            decks: { deep: true, handler(newVal) { localStorage.setItem('decks', JSON.stringify(newVal)); } },
+            cards: { deep: true, handler(newVal) { localStorage.setItem('cards', JSON.stringify(newVal)); } }
+        },
+        methods: {
+            saveApiKey() { if(this.tempApiKey.trim()) { this.apiKey = this.tempApiKey.trim(); localStorage.setItem('gemini_api_key', this.apiKey); } },
+            clearApiKey() { this.apiKey = ''; localStorage.removeItem('gemini_api_key'); },
+            createDeck() { if(!this.newDeckName.trim()) return; this.decks.unshift({ id: Date.now().toString(), name: this.newDeckName.trim() }); this.newDeckName = ''; },
+            deleteDeck(id) { if(confirm("Bạn có chắc muốn xóa bộ từ này?")) { this.decks = this.decks.filter(d => d.id !== id); this.cards = this.cards.filter(c => c.deckId !== id); } },
+            getDeckCards(deckId) { return this.cards.filter(c => c.deckId === deckId); },
+            openDeck(id) { this.activeDeckId = id; this.view = 'deckDetail'; },
+            deleteCard(id) { this.cards = this.cards.filter(c => c.id !== id); },
+            
+            async compressImage(base64Str) {
+                return new Promise((resolve) => {
+                    if (!base64Str) return resolve(null);
+                    const img = new Image();
+                    img.onload = () => {
+                        const canvas = document.createElement('canvas');
+                        const MAX_WIDTH = 300; let width = img.width, height = img.height;
+                        if (width > height) { if (width > MAX_WIDTH) { height *= MAX_WIDTH / width; width = MAX_WIDTH; } } 
+                        else { if (height > MAX_WIDTH) { width *= MAX_WIDTH / height; height = MAX_WIDTH; } }
+                        canvas.width = width; canvas.height = height;
+                        canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+                        resolve(canvas.toDataURL('image/jpeg', 0.5)); 
+                    };
+                    img.onerror = () => resolve(base64Str);
+                    img.src = base64Str;
+                });
+            },
+            async apiCall(url, payload) {
+                try { const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }); return await res.json(); } 
+                catch(e) { console.error("API Call failed", e); return null; }
+            },
+            async processSingleWord(wordRu, wordVi, deckId) {
+                let parsedData = { stressedWord: wordRu, imagePrompt: null }, compressedImageUrl = null, audioData = null;
+                const textUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${this.apiKey}`;
+                const ttsUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${this.apiKey}`;
+
+                const [textRes, ttsRes] = await Promise.all([
+                    this.apiCall(textUrl, { contents: [{ parts: [{ text: `Từ: "${wordRu}", Nghĩa: "${wordVi}". Trả JSON: {"stressedWord": "Từ có trọng âm", "imagePrompt": "A photo representing '${wordVi}'. No text."}` }] }], generationConfig: { responseMimeType: "application/json" } }),
+                    this.apiCall(ttsUrl, { contents: [{ parts: [{ text: wordRu }] }], generationConfig: { responseModalities: ["AUDIO"] }, model: "gemini-2.5-flash-preview-tts" })
+                ]);
+
+                if (textRes?.candidates?.[0]?.content?.parts?.[0]?.text) { try { parsedData = JSON.parse(textRes.candidates[0].content.parts[0].text); } catch(e){} }
+                if (ttsRes?.candidates?.[0]?.content?.parts?.[0]?.inlineData) { audioData = { base64: ttsRes.candidates[0].content.parts[0].inlineData.data, mimeType: ttsRes.candidates[0].content.parts[0].inlineData.mimeType }; }
+
+                if (parsedData.imagePrompt) {
+                    const imgUrl = `https://generativelanguage.googleapis.com/v1beta/models/imagen-4.0-generate-001:predict?key=${this.apiKey}`;
+                    const imgRes = await this.apiCall(imgUrl, { instances: { prompt: parsedData.imagePrompt }, parameters: { sampleCount: 1 } });
+                    if (imgRes?.predictions?.[0]) { compressedImageUrl = await this.compressImage(`data:image/png;base64,${imgRes.predictions[0].bytesBase64Encoded}`); }
+                }
+
+                this.cards.push({ id: Date.now() + Math.random().toString(36).substr(2, 9), deckId, originalWord: wordRu, meaning: wordVi, stressedWord: parsedData.stressedWord || wordRu, imageUrl: compressedImageUrl, audioData: audioData });
+            },
+            async handleBulkAdd() {
+                if(!this.bulkInput.trim()) return;
+                const pairs = this.bulkInput.split('\n').map(line => { const match = line.match(/^([^—–-]+)[—–-]+(.*)$/); return match ? { ru: match[1].trim(), vi: match[2].trim() } : null; }).filter(p => p);
+                if(pairs.length === 0) return alert("Không tìm thấy từ hợp lệ. Định dạng: Nga - Việt");
+                this.isProcessing = true; this.progress = { current: 0, total: pairs.length, word: '' };
+                for(let i=0; i<pairs.length; i++) { this.progress.current = i + 1; this.progress.word = pairs[i].ru; await this.processSingleWord(pairs[i].ru, pairs[i].vi, this.activeDeckId); }
+                this.bulkInput = ''; this.isProcessing = false;
+            },
+            startStudy(deckId) {
+                const c = this.getDeckCards(deckId); if(c.length === 0) return;
+                this.studyQueue = [...c].sort(() => Math.random() - 0.5); this.learnedCount = 0; this.isFlipped = false; this.activeDeckId = deckId; this.view = 'study';
+            },
+            studyAction(action) {
+                if(this.studyQueue.length === 0) return;
+                this.isFlipped = false;
+                setTimeout(() => { if(action === 'remember') { this.learnedCount++; this.studyQueue.shift(); } else { this.studyQueue.push(this.studyQueue.shift()); } }, 300);
+            },
+            pcmToWav(pcmDataStr) {
+                const bytes = new Uint8Array(atob(pcmDataStr).split('').map(c => c.charCodeAt(0)));
+                const buffer = new ArrayBuffer(44 + bytes.length); const view = new DataView(buffer);
+                const writeStr = (v, o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+                writeStr(view, 0, 'RIFF'); view.setUint32(4, 36 + bytes.length, true); writeStr(view, 8, 'WAVE'); writeStr(view, 12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true); view.setUint32(24, 24000, true); view.setUint32(28, 48000, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true); writeStr(view, 36, 'data'); view.setUint32(40, bytes.length, true);
+                new Uint8Array(buffer, 44).set(bytes);
+                return URL.createObjectURL(new Blob([buffer], { type: 'audio/wav' }));
+            },
+            playAudio(card) {
+                if(card.audioData && card.audioData.base64) {
+                    if(!this.audioCache[card.id]) { try { this.audioCache[card.id] = this.pcmToWav(card.audioData.base64); } catch(e) { this.fallbackTTS(card.originalWord); return; } }
+                    new Audio(this.audioCache[card.id]).play();
+                } else { this.fallbackTTS(card.originalWord); }
+            },
+            fallbackTTS(text) { if(window.speechSynthesis) { window.speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = 'ru-RU'; u.rate = 0.85; window.speechSynthesis.speak(u); } }
+        },
+        watch: { isFlipped(newVal) { if(newVal && this.view === 'study' && this.studyQueue.length > 0) this.playAudio(this.currentStudyCard); } }
+    }).mount('#app');
+</script>
+</body>
+</html>
+
+
+```
